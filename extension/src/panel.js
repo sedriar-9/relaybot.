@@ -14,7 +14,7 @@ const KEYS = ["items", "accounts", "settings", "meta"];
 
 const state = {
   items: {}, accounts: [], settings: {}, meta: {}, byEmail: {},
-  scope: "important", country: "all", search: "", hideHandled: false, openId: null,
+  scope: "important", country: "all", search: "", hideHandled: false, openId: null, view: "all",
 };
 
 if (new URLSearchParams(location.search).get("full") === "1") document.body.classList.add("full");
@@ -25,6 +25,7 @@ async function init() {
   const got = await chrome.storage.local.get(KEYS);
   for (const k of KEYS) state[k] = got[k] || (k === "accounts" ? [] : {});
   indexAccounts();
+  state.view = state.settings.view || "all";
   wire();
   render();
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -62,6 +63,12 @@ function wire() {
     state.scope = b.dataset.scope;
     for (const c of $("#segScope").children) c.classList.toggle("active", c === b);
     renderTabs(); renderList();
+  });
+  $("#segView").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.view = b.dataset.view;
+    chrome.storage.local.get("settings").then(({ settings = {} }) => chrome.storage.local.set({ settings: { ...settings, view: state.view } }));
+    renderTabs(); renderList(); renderViewBar();
   });
   $("#hideHandled").addEventListener("click", e => {
     state.hideHandled = !state.hideHandled;
@@ -113,7 +120,22 @@ function inSearch(m) {
 }
 function live(m) {
   const a = state.byEmail[m.account];
-  return a && a.enabled && m.ts >= Date.now() - (state.meta.keepDays || 10) * DAY;
+  if (!a || !a.enabled || m.ts < Date.now() - (state.meta.keepDays || 10) * DAY) return false;
+  const me = me_();
+  if (state.view === "mine" && me) return a.owner_id === me.id;
+  if (state.view === "team" && me) return a.team_id != null && a.team_id === me.team_id;
+  return true;
+}
+const me_ = () => state.meta?.me || state.settings?.user || null;
+
+// Heads choose Mine / My team / Everyone; admins Mine / Everyone. Counselors only have their own.
+function renderViewBar() {
+  const role = me_()?.role;
+  const show = role === "head" || role === "admin";
+  $("#viewBar").hidden = !show;
+  $("#viewTeam").hidden = role !== "head";
+  if (!show || (role !== "head" && state.view === "team")) state.view = "all";
+  for (const b of $("#segView").children) b.classList.toggle("active", b.dataset.view === state.view);
 }
 const pool = () => Object.values(state.items).filter(live).filter(inScope).filter(inSearch);
 const visible = () => pool()
@@ -121,7 +143,7 @@ const visible = () => pool()
   .sort((a, b) => b.ts - a.ts);
 
 // ---------- render ----------------------------------------------------------
-function render() { renderTabs(); renderList(); renderFooter(); }
+function render() { renderViewBar(); renderTabs(); renderList(); renderFooter(); }
 
 function renderTabs() {
   const p = pool();
@@ -222,7 +244,9 @@ function renderFooter() {
   if (meta.error === "signedOut") { f.textContent = "Signed out · see Settings"; return; }
   if (meta.error) { f.textContent = "Can’t reach the server"; f.title = meta.error; return; }
   f.title = "";
-  f.textContent = `${n} student${n === 1 ? "" : "s"} · ${meta.syncing ? "checking…" : meta.lastSync ? `updated ${relTime(meta.lastSync)}` : "not checked yet"}`;
+  const me = me_();
+  const who = me && !me.owner && me.name ? `${me.name.split(" ")[0]} · ` : "";
+  f.textContent = `${who}${n} student${n === 1 ? "" : "s"} · ${meta.syncing ? "checking…" : meta.lastSync ? `updated ${relTime(meta.lastSync)}` : "not checked yet"}`;
 }
 
 // ---------- reader ----------------------------------------------------------

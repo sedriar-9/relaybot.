@@ -6,10 +6,13 @@ export const DEFAULTS = {
     token: "",        // given by the server when you sign in
     pullMinutes: 3,   // how often to fetch new mail from the server
     notify: true,     // desktop notifications for new high-priority mail
+    notifyScope: "all", // whose mail to notify about: "all" I can see, "team", or "mine"
+    view: "all",      // inbox view for heads/admins: "all", "team" or "mine"
+    user: null,       // who is signed in (name, role, team), from the server
   },
   items: {},          // mail id -> mail (without the full body until opened)
   accounts: [],       // students, from the server
-  meta: { cursor: 0, lastSync: 0, syncing: false, error: "", keepDays: 10 },
+  meta: { cursor: 0, lastSync: 0, syncing: false, error: "", keepDays: 10, me: null },
 };
 
 export async function getAll() {

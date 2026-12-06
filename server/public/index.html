@@ -16,7 +16,9 @@
       <img class="login-logo" src="assets/logo-256.png" alt="" />
       <h1 class="wordmark big">relaybot<span class="dot">.</span></h1>
       <p class="login-sub">Sign in to your server</p>
-      <input class="input" id="password" type="password" placeholder="Password" autocomplete="current-password" autofocus />
+      <input class="input" id="email" type="email" placeholder="Email" autocomplete="username" autofocus />
+      <input class="input" id="password" type="password" placeholder="Password" autocomplete="current-password" />
+      <p class="login-note">Owner: leave the email empty and use the owner password.</p>
       <button class="btn solid" type="submit" id="loginBtn">Sign in</button>
       <p class="login-err" id="loginErr" role="alert"></p>
     </form>
@@ -30,9 +32,11 @@
         <div class="brand"><img src="assets/icon48.png" alt="" /><span class="wordmark">relaybot<span class="dot">.</span></span></div>
         <nav class="tabs" id="tabs">
           <a href="#students" data-tab="students">Students</a>
+          <a href="#people" data-tab="people" data-roles="admin head">People</a>
           <a href="#connect" data-tab="connect">Connect</a>
           <a href="#settings" data-tab="settings">Settings</a>
         </nav>
+        <div class="who"><span id="whoName"></span><span class="role" id="whoRole"></span></div>
         <button class="btn quiet" id="signOut">Sign out</button>
       </div>
     </header>
@@ -44,15 +48,15 @@
           <h1>Students</h1>
           <p class="lede" id="summary">Loading…</p>
         </div>
-        <button class="btn solid" id="addBtn">Add students</button>
+        <button class="btn solid" id="addBtn" data-roles="admin head">Add students</button>
       </div>
 
       <div class="group add" id="addBox" hidden>
         <div class="add-in">
           <div class="item-title">Add or update students</div>
-          <div class="item-desc">One per line as <code>email, name, country</code>. Paste straight from a spreadsheet. Students show as “Waiting to connect” until their connector sends mail.</div>
-          <textarea class="input mono" id="addText" rows="6" spellcheck="false" placeholder="rahul.sharma@gmail.com, Rahul Sharma, Italy
-aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
+          <div class="item-desc">One per line as <code>email, name, country, counselor</code>. The counselor is their login email or name, and is optional. Paste straight from a spreadsheet. Students show as “Waiting to connect” until their connector sends mail.</div>
+          <textarea class="input mono" id="addText" rows="6" spellcheck="false" placeholder="rahul.sharma@gmail.com, Rahul Sharma, Italy, nadia@arges.com
+aditi.rao@gmail.com, Aditi Rao, UK, Tanvir"></textarea>
         </div>
         <div class="group-foot">
           <span class="hint" id="addHint">Countries: UK, Italy, Malta, Europe or any EU country, USA, Canada, Australia, New Zealand, Malaysia, South Korea, Japan</span>
@@ -72,8 +76,65 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
           <button data-f="stale">Not syncing</button>
           <button data-f="waiting">Waiting</button>
         </div>
+        <select class="input owner-filter" id="ownerFilter" data-roles="admin head" aria-label="Filter by counselor"></select>
+      </div>
+      <div class="bulk" id="bulk" hidden>
+        <span id="bulkCount"></span>
+        <select class="input" id="bulkTarget" aria-label="Assign to"></select>
+        <button class="btn solid" id="bulkAssign">Assign</button>
+        <button class="btn quiet" id="bulkClear">Clear</button>
       </div>
       <div class="group" id="list"></div>
+    </main>
+
+    <!-- People -->
+    <main class="page" id="tab-people" hidden>
+      <div class="page-h">
+        <div>
+          <h1>People</h1>
+          <p class="lede" id="peopleSummary">Your team and who looks after which students.</p>
+        </div>
+        <button class="btn solid" id="addPersonBtn" data-roles="admin">Add person</button>
+      </div>
+
+      <form class="group add" id="personBox" hidden>
+        <div class="add-in">
+          <div class="item-title">Add a person</div>
+          <div class="item-desc">They get a one-time password to sign in to this dashboard and the relaybot. extension. They can change it under Settings.</div>
+          <div class="form-grid">
+            <label>Name<input class="input" id="pName" placeholder="Nadia Rahman" /></label>
+            <label>Email<input class="input" id="pEmail" type="email" placeholder="nadia@arges.com" /></label>
+            <label>Role<select class="input" id="pRole">
+              <option value="counselor">Counselor: sees their own students</option>
+              <option value="head">Team head: sees their whole team</option>
+              <option value="admin">Admin: sees everything, manages people</option>
+            </select></label>
+            <label>Team<select class="input" id="pTeam"></select></label>
+          </div>
+        </div>
+        <div class="group-foot">
+          <span class="hint" id="personHint"></span>
+          <div class="actions"><button class="btn quiet" type="button" id="personCancel">Cancel</button><button class="btn solid" type="submit">Add</button></div>
+        </div>
+      </form>
+
+      <div class="group secret" id="secretBox" hidden>
+        <div class="add-in">
+          <div class="item-title" id="secretTitle">Password for</div>
+          <div class="item-desc">Send it to them privately. It’s shown only once.</div>
+          <div class="field-row"><input class="input mono" id="secretValue" readonly /><button class="btn solid" id="secretCopy">Copy</button><button class="btn quiet" id="secretDone">Done</button></div>
+        </div>
+      </div>
+
+      <div class="group" id="peopleList"></div>
+
+      <h2>Teams</h2>
+      <p class="desc">A team head sees every student in their team. Counselors in a team see only their own students.</p>
+      <div class="group" id="teamList"></div>
+      <form class="field-row team-add" id="teamForm" data-roles="admin">
+        <input class="input" id="teamName" placeholder="New team, e.g. Italy" />
+        <button class="btn" type="submit">Add team</button>
+      </form>
     </main>
 
     <!-- Connect -->
@@ -82,7 +143,7 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
       <p class="lede">Each student’s Gmail sends new mail to this server through a free Google Apps Script that runs on Google’s servers. It keeps working when their Chrome profile is closed. No passwords.</p>
 
       <div class="group steps">
-        <div class="step" id="step1">
+        <div class="step" id="step1" data-roles="admin">
           <div class="num">1</div>
           <div class="step-main">
             <div class="item-title">Create the connector sheet <span class="once">once · about 3 minutes · in your own Google account</span></div>
@@ -139,9 +200,10 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
         </div>
       </div>
 
-      <h2>Connector activity</h2>
-      <p class="desc">The last time a student’s connector reached this server. If you connect a student and this doesn’t change, their connector is sending somewhere else.</p>
-      <div class="group">
+      <p class="desc not-admin-note" data-roles="head counselor">An admin sets up the connector sheet once. You only need step 2.</p>
+      <h2 data-roles="admin">Connector activity</h2>
+      <p class="desc" data-roles="admin">The last time a student’s connector reached this server. If you connect a student and this doesn’t change, their connector is sending somewhere else.</p>
+      <div class="group" data-roles="admin">
         <div class="item">
           <div class="item-text">
             <div class="item-title" id="ingestTitle">Checking…</div>
@@ -152,7 +214,7 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
       </div>
 
       <h2>Connect the extension</h2>
-      <p class="desc">In the relaybot. Chrome extension, open Settings and sign in with this address and your password.</p>
+      <p class="desc">In the relaybot. Chrome extension, open Settings and sign in with this address, your email and your password.</p>
       <div class="group">
         <div class="item">
           <div class="item-text"><div class="item-title">Server address</div><div class="item-desc mono" id="serverUrl"></div></div>
@@ -166,7 +228,7 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
       <h1>Settings</h1>
       <p class="lede">Saved on this server, so they survive extension updates.</p>
 
-      <section>
+      <section data-roles="admin">
         <div class="group">
           <div class="item">
             <div class="item-text">
@@ -178,7 +240,7 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
         </div>
       </section>
 
-      <section>
+      <section data-roles="admin">
         <h2>Trusted senders</h2>
         <p class="desc">Mail from these domains always counts as important. One per line.</p>
         <div class="group">
@@ -187,7 +249,7 @@ aditi.rao@gmail.com, Aditi Rao, UK"></textarea>
         </div>
       </section>
 
-      <section>
+      <section data-roles="admin">
         <h2>Extra keywords</h2>
         <p class="desc">relaybot. already recognises offer letters, CAS, I-20, CoE, PAL, CIMEA, visa decisions, refunds and more. Add your own as <code>phrase | weight | label | country</code>. A weight of 7 or more marks mail as High.</p>
         <div class="group">
@@ -199,8 +261,13 @@ golden visa | 6 | Residency | europe"></textarea>
       </section>
 
       <section>
-        <h2>Password</h2>
-        <p class="desc">The password is the <code>ADMIN_PASSWORD</code> setting in Vercel (Project › Settings › Environment Variables). Change it there and redeploy. That also signs out every browser and extension.</p>
+        <h2>Your password</h2>
+        <p class="desc" id="ownerPwNote" hidden>You’re signed in as the owner. The owner password is the <code>ADMIN_PASSWORD</code> setting in Vercel (Project › Settings › Environment Variables). Change it there and redeploy; that signs out every owner session. Tip: add yourself as an admin under People and use your own login day to day.</p>
+        <form class="group" id="pwForm">
+          <div class="item"><div class="item-text"><div class="item-title">Current password</div></div><input class="input wide" type="password" id="pwCurrent" autocomplete="current-password" /></div>
+          <div class="item"><div class="item-text"><div class="item-title">New password</div><div class="item-desc">At least 10 characters.</div></div><input class="input wide" type="password" id="pwNext" autocomplete="new-password" /></div>
+          <div class="group-foot"><span class="hint" id="pwHint"></span><div class="actions"><button class="btn solid" type="submit">Change password</button></div></div>
+        </form>
       </section>
     </main>
 

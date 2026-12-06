@@ -39,6 +39,11 @@ body.full .reader > * { max-width: 760px; width: 100%; margin-inline: auto; }
 .handled-toggle:hover { color: var(--ink); background: var(--hover); }
 .handled-toggle[aria-pressed="true"] { color: var(--ink); background: var(--hover); }
 
+/* whose students (heads and admins) */
+.viewbar { padding: 10px 16px 0; }
+.viewbar .seg { width: 100%; display: flex; }
+.viewbar .seg button { flex: 1; }
+
 /* countries */
 .countries {
   display: flex; gap: 2px; padding: 10px 12px 8px; overflow-x: auto; scrollbar-width: none;
