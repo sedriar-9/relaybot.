@@ -47,7 +47,7 @@ loses anything**: sign in again and your students, mail and ticks come back.
 ### 1. Deploy the server on Vercel (once, about 10 minutes)
 
 1. Go to [vercel.com](https://vercel.com), sign in with GitHub, and click **Add New › Project**.
-2. Import the **arges** repository. Before deploying:
+2. Import the **relaybot.** repository. Before deploying:
    - **Root Directory:** click *Edit* and choose **`server`**.
    - **Framework Preset:** *Other*. Leave the build settings empty.
    - **Environment Variables:** add **`ADMIN_PASSWORD`** with the password you want to
@@ -61,7 +61,7 @@ loses anything**: sign in again and your students, mail and ticks come back.
    and sign in with your password. The tables are created automatically.
 
 > Vercel deploys the **production** site from the repository's default branch (`main`).
-> Make sure this code is on `main` (merge the pull request), or set
+> This repository keeps its code on `main`, so production deploys from it. If you use another branch, set
 > *Settings › Git › Production Branch* to the branch you use. Preview deployments are
 > password-protected by Vercel, so student connectors can't reach them.
 
