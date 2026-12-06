@@ -32,7 +32,7 @@ No student passwords and no paid services. _Made by [Arges](https://argesbd.com)
 
 | Part | Folder | What it does |
 | --- | --- | --- |
-| **Server** | `server/` | Stores students, mail and your read/handled ticks in Postgres. Password-protected dashboard. Deployed on Vercel. |
+| **Server** | `server/` | Stores students, mail and read/handled ticks in Postgres. Dashboard with logins for your whole team. Deployed on Vercel. |
 | **Connector** | `server/public/connector.gs` | A small Apps Script inside each student's Google account that sends new mail (inbox, all tabs, spam) to the server. Read-only. |
 | **Extension** | `extension/` | The inbox: country tabs, search, day headings, reader, handled ticks, notifications. |
 | **Profile helper** | `extension/helper/` | Optional. Lets **Open in Gmail** open the mail in the right student's Chrome profile. |
@@ -69,8 +69,9 @@ loses anything**: sign in again and your students, mail and ticks come back.
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and
    choose the `extension/` folder. Pin relaybot.
-2. Open relaybot. **Settings**, enter your server address and password, click
-   **Sign in**, and allow Chrome to talk to that address.
+2. Open relaybot. **Settings**, enter your server address, your email and password
+   (the owner leaves the email empty), click **Sign in**, and allow Chrome to talk to
+   that address.
 
 ### 3. Connect your students (dashboard › Connect)
 
@@ -78,16 +79,45 @@ loses anything**: sign in again and your students, mail and ticks come back.
   and secret are already filled in), paste it into a Google Sheet's
   **Extensions › Apps Script**, share the sheet as *Anyone with the link · Viewer*,
   and paste its link into the dashboard.
-- **Per student, about a minute:** in the student's Chrome profile open the copy link,
-  click **Make a copy**, then **relaybot. › Connect this Gmail**, and allow access
-  (*Advanced › Go to relaybot. connector* on Google's "unverified app" screen; it's
-  your own script).
+- **Per student, about a minute (anyone on the team):** in the student's Chrome
+  profile open the copy link, click **Make a copy**, then
+  **relaybot. › Connect this Gmail**, allow access (*Advanced › Go to relaybot.
+  connector* on Google's "unverified app" screen; it's your own script), and type
+  **your connect code** from the Connect page. The student is added to you. If they
+  already belong to someone else, you get shared access instead.
 
 Students appear on the dashboard's **Students** page as they connect. Their names are
 picked up from their mail automatically; you can also edit them or paste a list as
 `email, name, country`.
 
-### 4. Optional: the profile helper (once per computer)
+### 4. Add your team (dashboard › People)
+
+1. Create your **teams**, for example *Italy*, *UK*, *Canada & USA*.
+2. **Add person** for each colleague with their role and team. relaybot. shows a
+   one-time password to send them; they can change it under *Settings*.
+3. Give students to counselors: tick students on the **Students** page and use
+   **Assign to**, or paste a list as `email, name, country, counselor`.
+
+| Role | Sees | Can |
+| --- | --- | --- |
+| **Admin** (CEO, COO) | every student | everything: people, teams, settings, connector |
+| **Team head** | every student in their team | turn students on/off, assign them within the team, add students to the team |
+| **Counselor** | students assigned to them, or shared with them | read mail, tick it handled, add students (they become theirs), rename and share their own students |
+
+- Each person's inbox and notifications only include the students they can see.
+  Heads and admins also get a **Mine / My team / Everyone** switch, and can choose
+  to be notified only about their own students.
+- Ticks are shared, and the inbox shows **who** handled a mail and when.
+- **Sharing:** a counselor can share their own student with any colleague (heads and
+  admins can share any student they manage). The colleague can read and tick that
+  student's mail; stop sharing any time.
+- Moving a student to another counselor hands over their mail history as well.
+- Deactivating someone, or resetting their password, signs them out everywhere at
+  once. Their students stay where they are, unassigned.
+- The owner login (`ADMIN_PASSWORD`, email left empty) always works, so nobody
+  can be locked out. Day to day, add yourself as an admin and use your own login.
+
+### 5. Optional: the profile helper (once per computer)
 
 - **Windows:** `extension/helper/windows/install.bat` (double-click).
 - **Mac:** `extension/helper/mac/install.command` (right-click › Open).
@@ -107,8 +137,9 @@ students it matched to a Chrome profile.
 - **Updating:** replace the `extension/` folder with the new version and click
   **reload** on relaybot. in `chrome://extensions`. The extension has a fixed ID,
   so Chrome keeps its sign-in. Server updates deploy automatically from GitHub.
-- **Password:** change `ADMIN_PASSWORD` in Vercel and redeploy. That signs out every
-  browser and extension.
+- **Passwords:** everyone can change their own under *Settings*. Admins can reset
+  anyone's under *People*. The owner password is `ADMIN_PASSWORD` in Vercel; changing
+  it and redeploying signs out every session.
 
 ## Good to know
 
@@ -126,8 +157,8 @@ cd server && npm install
 DATABASE_URL=postgres://user:pass@localhost/relaybot ADMIN_PASSWORD=dev node dev.js
 ```
 
-Tests run the real API and the real connector script against a local Postgres
-(the test database is wiped):
+Tests run the real API, the real connector script and every role (admin, team
+head, counselor) against a local Postgres (the test database is wiped):
 
 ```bash
 cd server && TEST_DATABASE_URL=postgres://user:pass@localhost/relaybot npm test
@@ -137,7 +168,8 @@ cd server && TEST_DATABASE_URL=postgres://user:pass@localhost/relaybot npm test
 
 ```
 server/
-  api/            login, ingest (connectors), sync + mail (extension), accounts, settings
+  api/            login, ingest (connectors), sync + mail (extension), accounts (students),
+                  users (people + teams), settings
   lib/            db (Postgres + schema), auth (password, signed tokens), engine (keywords)
   public/         dashboard (index.html, app.js, app.css) + connector.gs
   test/           end-to-end API tests

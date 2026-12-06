@@ -14,7 +14,7 @@ const KEYS = ["items", "accounts", "settings", "meta"];
 
 const state = {
   items: {}, accounts: [], settings: {}, meta: {}, byEmail: {},
-  scope: "important", country: "all", search: "", hideHandled: false, openId: null,
+  scope: "important", country: "all", search: "", hideHandled: false, openId: null, view: "all",
 };
 
 if (new URLSearchParams(location.search).get("full") === "1") document.body.classList.add("full");
@@ -25,6 +25,7 @@ async function init() {
   const got = await chrome.storage.local.get(KEYS);
   for (const k of KEYS) state[k] = got[k] || (k === "accounts" ? [] : {});
   indexAccounts();
+  state.view = state.settings.view || "all";
   wire();
   render();
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -62,6 +63,12 @@ function wire() {
     state.scope = b.dataset.scope;
     for (const c of $("#segScope").children) c.classList.toggle("active", c === b);
     renderTabs(); renderList();
+  });
+  $("#segView").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.view = b.dataset.view;
+    chrome.storage.local.get("settings").then(({ settings = {} }) => chrome.storage.local.set({ settings: { ...settings, view: state.view } }));
+    renderTabs(); renderList(); renderViewBar();
   });
   $("#hideHandled").addEventListener("click", e => {
     state.hideHandled = !state.hideHandled;
@@ -113,7 +120,22 @@ function inSearch(m) {
 }
 function live(m) {
   const a = state.byEmail[m.account];
-  return a && a.enabled && m.ts >= Date.now() - (state.meta.keepDays || 10) * DAY;
+  if (!a || !a.enabled || m.ts < Date.now() - (state.meta.keepDays || 10) * DAY) return false;
+  const me = me_();
+  if (state.view === "mine" && me) return a.owner_id === me.id;
+  if (state.view === "team" && me) return a.team_id != null && a.team_id === me.team_id;
+  return true;
+}
+const me_ = () => state.meta?.me || state.settings?.user || null;
+
+// Heads choose Mine / My team / Everyone; admins Mine / Everyone. Counselors only have their own.
+function renderViewBar() {
+  const role = me_()?.role;
+  const show = role === "head" || role === "admin";
+  $("#viewBar").hidden = !show;
+  $("#viewTeam").hidden = role !== "head";
+  if (!show || (role !== "head" && state.view === "team")) state.view = "all";
+  for (const b of $("#segView").children) b.classList.toggle("active", b.dataset.view === state.view);
 }
 const pool = () => Object.values(state.items).filter(live).filter(inScope).filter(inSearch);
 const visible = () => pool()
@@ -121,7 +143,7 @@ const visible = () => pool()
   .sort((a, b) => b.ts - a.ts);
 
 // ---------- render ----------------------------------------------------------
-function render() { renderTabs(); renderList(); renderFooter(); }
+function render() { renderViewBar(); renderTabs(); renderList(); renderFooter(); }
 
 function renderTabs() {
   const p = pool();
@@ -169,10 +191,11 @@ function row(m) {
 
   r.append(who, side, h("div", "r-subject", m.subject || "(no subject)"), h("div", "r-snippet", m.snippet || m.from_name || ""));
   const label = priorityLabel(m);
-  if (label || m.reasons?.length) {
+  if (label || m.reasons?.length || (m.handled && m.handled_by)) {
     const why = h("div", "r-why");
     if (label) why.append(h("span", `pri ${label.cls}`, label.text));
     if (m.reasons?.length) why.append(h("span", null, m.reasons.slice(0, 3).join(" · ")));
+    if (m.handled && m.handled_by) why.append(h("span", "by", `· Handled by ${firstName(m.handled_by)}`));
     r.append(why);
   }
   r.addEventListener("click", () => openReader(m.id));
@@ -222,7 +245,9 @@ function renderFooter() {
   if (meta.error === "signedOut") { f.textContent = "Signed out · see Settings"; return; }
   if (meta.error) { f.textContent = "Can’t reach the server"; f.title = meta.error; return; }
   f.title = "";
-  f.textContent = `${n} student${n === 1 ? "" : "s"} · ${meta.syncing ? "checking…" : meta.lastSync ? `updated ${relTime(meta.lastSync)}` : "not checked yet"}`;
+  const me = me_();
+  const who = me && !me.owner && me.name ? `${me.name.split(" ")[0]} · ` : "";
+  f.textContent = `${who}${n} student${n === 1 ? "" : "s"} · ${meta.syncing ? "checking…" : meta.lastSync ? `updated ${relTime(meta.lastSync)}` : "not checked yet"}`;
 }
 
 // ---------- reader ----------------------------------------------------------
@@ -252,7 +277,12 @@ async function openReader(id) {
     why.append(h("span", "lbl", "Flagged"), h("span", null, [label?.text, ...m.reasons].filter(Boolean).join(" · ")));
     parts.push(why);
   }
-  const content = h("div", "rb-content", m.body || m.snippet || "");
+  if (m.handled && m.handled_by) {
+    const done = h("div", "rb-handled");
+    done.append(h("span", "lbl", "Handled"), h("span", null, `by ${m.handled_by}${m.handled_at ? ` · ${relTime(m.handled_at)}` : ""}`));
+    parts.push(done);
+  }
+  const content = h("div", "rb-content", readable(m.body || m.snippet || ""));
   parts.push(content);
   const body = $("#readerBody");
   body.replaceChildren(...parts);
@@ -266,7 +296,7 @@ async function openReader(id) {
     try { res = await chrome.runtime.sendMessage({ type: "getBody", id }); } catch (_) {}
     loading.remove();
     if (state.openId !== id) return;
-    if (res?.ok) content.textContent = res.body || m.snippet || "";
+    if (res?.ok) content.textContent = readable(res.body || m.snippet || "");
     else body.append(h("div", "rb-note", "Couldn’t load the full email from the server. Showing the preview."));
   }
 }
@@ -331,6 +361,30 @@ async function toggleRead(id) {
   if (m.read) closeReader();
   renderList();
 }
+
+// Plain-text emails often arrive hard-wrapped at ~70 characters and with *bold*
+// markers. Re-flow broken lines into paragraphs so they read naturally.
+function readable(text) {
+  const lines = String(text || "").replace(/\r/g, "")
+    .replace(/(^|\s)\*(?=[^\s*])/g, "$1")          // opening *bold
+    .replace(/([^\s*])\*(?=\s|$|[.,;:!?])/g, "$1")  // closing bold*
+    .replace(/[ \t]{2,}/g, " ")
+    .split("\n").map(l => l.replace(/^\s*[*•]\s+/, "• ").trimEnd());
+  const out = [];
+  for (const line of lines) {
+    const prev = out[out.length - 1];
+    const listy = /^\s*(•|-|\d{1,2}[.)])\s/.test(line);
+    // Join onto the previous line when that line was cut short mid-sentence.
+    const cut = prev && !/[.!?:]$/.test(prev.trim()) && (prev.length >= 45 || /^\s*[a-z]/.test(line));
+    if (prev && prev.trim() && line.trim() && !listy && cut) {
+      out[out.length - 1] = `${prev} ${line.trim()}`;
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+const firstName = s => String(s || "").trim().split(/\s+/)[0];
 
 // ---------- time ------------------------------------------------------------
 function dayLabel(ts) {

@@ -27,9 +27,26 @@ export default handle(async req => {
   const [acc] = await q(
     `INSERT INTO accounts (email, created, updated, last_sync) VALUES ($1, $2, $2, $2)
      ON CONFLICT (email) DO UPDATE SET last_sync = $2
-     RETURNING email, name, auto_name, enabled`,
+     RETURNING email, name, auto_name, enabled, owner_id, team_id`,
     [account, now]
   );
+
+  // The connect code typed in the connector says who connected this student.
+  // Nobody looks after them yet: they become that person's student.
+  // Someone else already does: the person who connected them gets shared access.
+  let connectedBy = null;
+  const code = String(b.ref || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code) {
+    const [u] = await q("SELECT id, name, team_id FROM users WHERE replace(connect_code, '-', '') = $1 AND active", [code]);
+    if (u) {
+      connectedBy = u.name || "you";
+      if (acc.owner_id == null) {
+        await q("UPDATE accounts SET owner_id = $2, team_id = COALESCE($3, team_id), updated = $4 WHERE email = $1 AND owner_id IS NULL", [account, u.id, u.team_id, now]);
+      } else if (acc.owner_id !== u.id) {
+        await q("INSERT INTO account_shares (account, user_id, created) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [account, u.id, now]);
+      }
+    }
+  }
 
   // Learn the student's name from how mail is addressed to them.
   if (!acc.name && !acc.auto_name) {
@@ -67,5 +84,5 @@ export default handle(async req => {
   // Shown on the dashboard's Connect page, so you can see connectors reaching this server.
   await setKv("lastIngest", { account, at: now, received: sent.length, stored, skipped });
 
-  return { service: "relaybot.", stored, skipped, keepDays: settings.keepDays, enabled: acc.enabled };
+  return { service: "relaybot.", stored, skipped, keepDays: settings.keepDays, enabled: acc.enabled, connectedBy, badCode: !!code && !connectedBy };
 });

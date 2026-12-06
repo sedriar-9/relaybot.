@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "relaybot.",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "One calm inbox for all your students' Gmail. Offers, visas and refunds from every student, in one place.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0U3S0Xe7edeIrKSbrWzBewdZy4E8tGN1BtUHrpliDgbIOidS9S7mtVB+TwHskfMj2V3nDwxO85xBDDYP5SCV1Cxl4k42LnUKBJMNvnOb1CfKiBFstR8dLAwA6EottNliIfKKaq445j4StJvx2hGE+wVITuriOoEeD0+hRKdFJE4D6xeVYhTAfUtzNrl314o/dc3CLOfdB+kXPFIl56iG3dQgukhre3QmJBamQpTLLLdVFHZ+fdn3rAwcwWp1m5+62Pay1cQps+GZm0y/xA8AeS+620NxK69K4XkqkbOvFRiF06n48KiW5CwIYXib+uEX0tFtqWRUX4FU25zU7qMiaQIDAQAB",
   "action": {

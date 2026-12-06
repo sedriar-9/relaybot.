@@ -10,11 +10,12 @@ boot();
 
 async function boot() {
   const got = await chrome.storage.local.get(["settings", "meta", "accounts"]);
-  settings = { serverUrl: "", token: "", pullMinutes: 3, notify: true, ...(got.settings || {}) };
+  settings = { serverUrl: "", token: "", pullMinutes: 3, notify: true, notifyScope: "all", user: null, ...(got.settings || {}) };
   meta = got.meta || {};
   accounts = got.accounts || [];
   $("#pullMinutes").value = settings.pullMinutes;
   $("#notify").checked = settings.notify !== false;
+  $("#notifyScope").value = settings.notifyScope || "all";
   $("#serverUrl").value = settings.serverUrl || "";
   render();
   wire();
@@ -39,6 +40,7 @@ function wire() {
   $("#syncNow").addEventListener("click", () => { chrome.runtime.sendMessage({ type: "syncNow" }); toast("Checking…"); });
   $("#pullMinutes").addEventListener("change", saveInbox);
   $("#notify").addEventListener("change", saveInbox);
+  $("#notifyScope").addEventListener("change", saveInbox);
   $("#helperCheck").addEventListener("click", checkHelper);
 }
 
@@ -50,6 +52,13 @@ function render() {
   if (meta.error === "signedOut") hint("signInHint", "The server signed this computer out (usually after a password change). Sign in again.", true);
   if (signedIn) {
     $("#connectedUrl").textContent = settings.serverUrl;
+    const me = meta.me || settings.user;
+    const ROLE = { admin: "Admin", head: "Team head", counselor: "Counselor" };
+    $("#signedInAs").textContent = !me ? "Connected" : me.owner ? "Signed in as the owner" : `Signed in as ${me.name || me.email} · ${ROLE[me.role] || me.role}${settings.user?.team ? ` · ${settings.user.team.name}` : ""}`;
+    // Counselors only ever see their own students, so the choice doesn't apply.
+    const role = me?.role;
+    $("#notifyScopeRow").hidden = !role || role === "counselor";
+    $("#notifyScope").querySelector('option[value="team"]').hidden = role !== "head";
     $("#openDashboard").href = settings.serverUrl;
     const on = accounts.filter(a => a.enabled).length;
     $("#syncState").textContent = meta.error
@@ -62,6 +71,7 @@ function render() {
 async function signIn(e) {
   e.preventDefault();
   const raw = $("#serverUrl").value.trim();
+  const email = $("#email").value.trim();
   const password = $("#password").value;
   if (!raw || !password) { hint("signInHint", "Enter the server address and your password.", true); return; }
   let origin;
@@ -77,7 +87,7 @@ async function signIn(e) {
   const btn = $("#signIn");
   btn.disabled = true; btn.textContent = "Signing in…";
   let res;
-  try { res = await chrome.runtime.sendMessage({ type: "signIn", url: origin, password }); }
+  try { res = await chrome.runtime.sendMessage({ type: "signIn", url: origin, email, password }); }
   catch (_) { res = { ok: false, error: "relaybot. needs a restart. Reload it in chrome://extensions." }; }
   btn.disabled = false; btn.textContent = "Sign in";
   if (!res?.ok) { hint("signInHint", res?.error || "Couldn’t sign in.", true); return; }
@@ -89,7 +99,7 @@ async function saveInbox() {
   const mins = Math.max(1, Math.min(60, parseInt($("#pullMinutes").value, 10) || 3));
   $("#pullMinutes").value = mins;
   const { settings: cur = {} } = await chrome.storage.local.get("settings");
-  await chrome.storage.local.set({ settings: { ...cur, pullMinutes: mins, notify: $("#notify").checked } });
+  await chrome.storage.local.set({ settings: { ...cur, pullMinutes: mins, notify: $("#notify").checked, notifyScope: $("#notifyScope").value } });
   try { await chrome.runtime.sendMessage({ type: "rescheduleAlarm" }); } catch (_) {}
   toast("Saved");
 }

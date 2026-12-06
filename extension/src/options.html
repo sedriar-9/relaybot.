@@ -36,6 +36,13 @@
         </div>
         <div class="item">
           <div class="item-text">
+            <div class="item-title">Email</div>
+            <div class="item-desc">Your relaybot. login. The owner leaves this empty.</div>
+          </div>
+          <input class="input wide" id="email" type="email" placeholder="you@arges.com" autocomplete="username" spellcheck="false" />
+        </div>
+        <div class="item">
+          <div class="item-text">
             <div class="item-title">Password</div>
             <div class="item-desc">The same password you use for the dashboard.</div>
           </div>
@@ -50,7 +57,7 @@
       <div class="group" id="connectedBox" hidden>
         <div class="item">
           <div class="item-text">
-            <div class="item-title">Connected</div>
+            <div class="item-title" id="signedInAs">Connected</div>
             <div class="item-desc mono" id="connectedUrl"></div>
           </div>
           <div class="item-ctl">
@@ -78,6 +85,17 @@
             <div class="item-desc">Students’ Gmail sends new mail to the server every 15 minutes.</div>
           </div>
           <div class="item-ctl"><input type="number" id="pullMinutes" class="input num" min="1" max="60" step="1" /><span class="unit">min</span></div>
+        </div>
+        <div class="item" id="notifyScopeRow" hidden>
+          <div class="item-text">
+            <div class="item-title">Notify me about</div>
+            <div class="item-desc">You can see more students than your own. Choose whose new mail pops up.</div>
+          </div>
+          <select class="input wide" id="notifyScope">
+            <option value="all">Everyone I can see</option>
+            <option value="team">My team’s students</option>
+            <option value="mine">Only students assigned to me</option>
+          </select>
         </div>
         <label class="item">
           <div class="item-text">

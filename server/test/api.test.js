@@ -21,7 +21,7 @@ process.env.ADMIN_PASSWORD = "correct horse battery staple";
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query("DROP TABLE IF EXISTS mail, accounts, kv; DROP SEQUENCE IF EXISTS mail_seq;");
+await admin.query("DROP TABLE IF EXISTS account_shares, mail, accounts, users, teams, kv; DROP SEQUENCE IF EXISTS mail_seq;");
 await admin.end();
 
 // The server runs in its own process: the connector's HTTP calls are synchronous
@@ -33,6 +33,9 @@ await new Promise((resolve, reject) => {
   server.on("exit", code => reject(new Error("server exited " + code)));
 });
 const BASE = `http://localhost:${PORT}`;
+// Never leave the server running, even when a check fails.
+process.on("exit", () => server.kill());
+process.on("uncaughtException", err => { console.error(err); process.exit(1); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let passed = 0;
 const ok = (name) => { passed++; console.log("  ✓", name); };
@@ -51,7 +54,7 @@ let r = await api("/api/login", { method: "POST", body: { password: "nope" } });
 assert.equal(r.status, 401); assert.equal(r.json.ok, false);
 ok("wrong password is refused");
 r = await api("/api/login", { method: "POST", body: { password: "correct horse battery staple" } });
-assert.equal(r.status, 200); assert.match(r.json.token, /^v1\.\d+\./); assert.match(r.cookie, /rb_session=.*HttpOnly/);
+assert.equal(r.status, 200); assert.match(r.json.token, /^v2\.0\./); assert.match(r.cookie, /rb_session=.*HttpOnly/);
 const T = r.json.token;
 ok("right password signs in (token + HttpOnly cookie)");
 assert.equal((await api("/api/sync")).status, 401);

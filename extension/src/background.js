@@ -35,7 +35,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     try {
       switch (msg?.type) {
-        case "signIn": sendResponse(await signIn(msg.url, msg.password)); break;
+        case "signIn": sendResponse(await signIn(msg.url, msg.email, msg.password)); break;
         case "signOut": sendResponse(await signOut()); break;
         case "syncNow": sync(); sendResponse({ ok: true }); break;
         case "patch": sendResponse(await patchItem(msg.id, msg.patch)); break;
@@ -99,26 +99,27 @@ async function call(path, { method = "GET", body, serverUrl, token } = {}) {
   }
 }
 
-async function signIn(rawUrl, password) {
+async function signIn(rawUrl, email, password) {
   const serverUrl = normaliseUrl(rawUrl);
   if (!serverUrl) return { ok: false, error: "Enter your server address, for example https://relaybot.vercel.app" };
-  const res = await call("/api/login", { method: "POST", body: { password }, serverUrl, token: "" });
+  email = String(email || "").trim();
+  const res = await call("/api/login", { method: "POST", body: { email, password }, serverUrl, token: "" });
   if (!res.ok || !res.token) {
-    return { ok: false, error: res.status === 401 ? "That password isn’t right." : res.error || "Couldn’t sign in." };
+    return { ok: false, error: res.status === 401 ? (email ? "That email and password don’t match." : "That password isn’t right.") : res.error || "Couldn’t sign in." };
   }
   await exclusive(async () => {
     const settings = await get("settings");
     // Start from a clean copy; the server has everything.
-    await set({ settings: { ...settings, serverUrl, token: res.token }, items: {}, accounts: [], meta: { ...(await get("meta")), cursor: 0, error: "", lastSync: 0 } });
+    await set({ settings: { ...settings, serverUrl, token: res.token, user: res.user || null, view: "all" }, items: {}, accounts: [], meta: { ...(await get("meta")), cursor: 0, error: "", lastSync: 0, me: null } });
   });
   await updateBadge({});
   await sync();
-  return { ok: true, serverUrl };
+  return { ok: true, serverUrl, user: res.user };
 }
 
 async function signOut() {
   const settings = await get("settings");
-  await exclusive(async () => set({ settings: { ...settings, token: "" }, items: {}, accounts: [], meta: { ...(await get("meta")), cursor: 0, error: "", lastSync: 0 } }));
+  await exclusive(async () => set({ settings: { ...settings, token: "", user: null }, items: {}, accounts: [], meta: { ...(await get("meta")), cursor: 0, error: "", lastSync: 0, me: null } }));
   await updateBadge({});
   return { ok: true };
 }
@@ -155,7 +156,7 @@ async function doSync() {
       cursor = res.cursor;
       const keepDays = res.settings?.keepDays || 10;
       prune(items, res.accounts, keepDays);
-      await set({ items, accounts: res.accounts, meta: { ...(await get("meta")), cursor, keepDays } });
+      await set({ items, accounts: res.accounts, meta: { ...(await get("meta")), cursor, keepDays, me: res.me || null } });
       await updateBadge(items);
     });
     if (!res.more) break;
@@ -163,7 +164,11 @@ async function doSync() {
 
   await setMeta({ syncing: false, error, ...(error ? {} : { lastSync: Date.now() }) });
   // Skip bulk arrivals (a student turned back on), notify about genuinely new mail.
-  if (!firstSync && !error && settings.notify && fresh.length && fresh.length <= 25) notify(fresh, await get("accounts"));
+  if (!firstSync && !error && settings.notify && fresh.length && fresh.length <= 25) {
+    const accounts = await get("accounts");
+    const mine = forMe(fresh, accounts, (await get("meta")).me, settings.notifyScope);
+    if (mine.length) notify(mine, accounts);
+  }
 }
 
 // Drop mail that is older than the keep window, or belongs to a student who was
@@ -221,6 +226,16 @@ async function updateBadge(items) {
     await chrome.action.setBadgeText({ text: n ? String(n > 999 ? "999+" : n) : "" });
     await chrome.action.setBadgeBackgroundColor({ color: "#3d55c4" });
   } catch (_) {}
+}
+
+// Heads and admins can choose to be notified only about their team or their own students.
+function forMe(items, accounts, me, scope) {
+  if (!me || !scope || scope === "all") return items;
+  const byEmail = Object.fromEntries(accounts.map(a => [a.email, a]));
+  return items.filter(m => {
+    const a = byEmail[m.account] || {};
+    return scope === "mine" ? a.owner_id === me.id : a.team_id != null && a.team_id === me.team_id;
+  });
 }
 
 function notify(fresh, accounts) {

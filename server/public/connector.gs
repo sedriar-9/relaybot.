@@ -30,12 +30,22 @@ function onOpen() {
 }
 
 function connect() {
+  // Ask who is connecting, so the student is added to them in relaybot.
+  var ui = SpreadsheetApp.getUi();
+  var props = PropertiesService.getUserProperties();
+  var ask = ui.prompt('relaybot.',
+    'Type your relaybot. connect code. It is on the Connect page of your relaybot. dashboard, ' +
+    'for example K7MQ-2XWD. The student is then added to you.\n\nNo code? Leave it empty and click OK.',
+    ui.ButtonSet.OK_CANCEL);
+  if (ask.getSelectedButton() !== ui.Button.OK) return;
+  props.setProperty('ref', String(ask.getResponseText() || '').trim());
+  props.deleteProperty('beat'); // make sure this first sync reaches the server
   removeTriggers_();
   ScriptApp.newTrigger('sync').timeBased().everyMinutes(EVERY_MINUTES).create();
   var res = sync();
   var me = me_();
   var msg = res.ok
-    ? 'Connected ' + me + ' to ' + host_() + '.\n\n' + summary_(res) +
+    ? 'Connected ' + me + ' to ' + host_() + '.' + who_(res) + '\n\n' + summary_(res) +
       '\n\nNew mail now syncs every ' + EVERY_MINUTES + ' minutes, even when Chrome is closed. You can close this tab.'
     : 'Connected, but the relaybot. server at ' + host_() + ' could not be reached yet (' + res.error + '). It will retry every ' +
       EVERY_MINUTES + ' minutes.';
@@ -80,11 +90,12 @@ function sync() {
     if (!items.length && Date.now() - lastBeat < HEARTBEAT_MS) return { ok: true, sent: 0, stored: 0, skipped: 0 };
 
     var batches = items.length ? chunk_(items, 20) : [[]];
-    var sent = 0, stored = 0, skipped = 0, keepDays = 0;
+    var sent = 0, stored = 0, skipped = 0, keepDays = 0, connectedBy = '', badCode = false;
     for (var i = 0; i < batches.length; i++) {
       var r = post_(me, batches[i]);
       if (!r.ok) { save_(props, since, seenList); return { ok: false, sent: sent, error: r.error }; }
       stored += r.stored || 0; skipped += r.skipped || 0; keepDays = r.keepDays || keepDays;
+      connectedBy = r.connectedBy || connectedBy; badCode = badCode || r.badCode;
       batches[i].forEach(function (m) {
         seenList.push(m.id);
         if (m.date > since) since = m.date;
@@ -93,7 +104,7 @@ function sync() {
     }
     props.setProperty('beat', String(Date.now()));
     save_(props, since, seenList);
-    return { ok: true, sent: sent, stored: stored, skipped: skipped, keepDays: keepDays };
+    return { ok: true, sent: sent, stored: stored, skipped: skipped, keepDays: keepDays, connectedBy: connectedBy, badCode: badCode };
   } catch (err) {
     return { ok: false, sent: 0, error: String(err && err.message || err) };
   } finally {
@@ -131,7 +142,8 @@ function post_(me, items) {
   try {
     var res = UrlFetchApp.fetch(SERVER_URL, {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, followRedirects: true,
-      payload: JSON.stringify({ token: INGEST_TOKEN, account: me, items: items })
+      payload: JSON.stringify({ token: INGEST_TOKEN, account: me, items: items,
+        ref: PropertiesService.getUserProperties().getProperty('ref') || '' })
     });
     var code = res.getResponseCode();
     if (code !== 200) return { ok: false, error: 'server replied ' + code };
@@ -139,7 +151,8 @@ function post_(me, items) {
     try { body = JSON.parse(res.getContentText()); } catch (e) { return { ok: false, error: 'that address is not a relaybot. server' }; }
     // Only a relaybot. server answers with service "relaybot.".
     if (body.ok && body.service !== 'relaybot.') return { ok: false, error: 'that address is not a relaybot. server. Copy the connector script again from your relaybot. dashboard' };
-    return body.ok ? { ok: true, stored: body.stored || 0, skipped: body.skipped || 0, keepDays: body.keepDays || 0 } : { ok: false, error: body.error || 'server error' };
+    return body.ok ? { ok: true, stored: body.stored || 0, skipped: body.skipped || 0, keepDays: body.keepDays || 0,
+      connectedBy: body.connectedBy || '', badCode: !!body.badCode } : { ok: false, error: body.error || 'server error' };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
@@ -183,6 +196,13 @@ function status_(state, me) {
 }
 
 function host_() { return String(SERVER_URL).replace(/^https?:\/\//, '').split('/')[0]; }
+
+function who_(res) {
+  if (res.connectedBy) return '\n\nAdded to ' + res.connectedBy + ' in relaybot.';
+  if (res.badCode) return '\n\nThat connect code was not recognised, so the student is not assigned to anyone yet. ' +
+    'Check the code on your Connect page and choose relaybot. > Connect this Gmail again.';
+  return '';
+}
 
 function summary_(res) {
   if (!res.sent) return 'No new mail to send right now.';

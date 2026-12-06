@@ -46,6 +46,14 @@
         <button class="handled-toggle" id="hideHandled" aria-pressed="false" title="Hide mail you've marked handled">Hide handled</button>
       </div>
 
+      <div class="viewbar" id="viewBar" hidden>
+        <div class="seg" id="segView" role="tablist" aria-label="Whose students">
+          <button data-view="mine">Mine</button>
+          <button data-view="team" id="viewTeam">My team</button>
+          <button class="active" data-view="all">Everyone</button>
+        </div>
+      </div>
+
       <nav class="countries" id="tabs" aria-label="Filter by country"></nav>
 
       <main class="list" id="list"></main>
