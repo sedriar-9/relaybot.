@@ -1,5 +1,6 @@
 // Turning raw mail from the connectors into classified rows.
 import { classify, DEFAULT_RULES, normaliseCountry } from "./engine.js";
+import { q } from "./db.js";
 
 export const DAY = 86400_000;
 
@@ -41,3 +42,9 @@ export function nameFromTo(toRaw, account) {
 }
 
 export { normaliseCountry };
+
+// Make the extension re-send these students' mail, so it reaches whoever can
+// now see it (after a reassignment, or turning a student back on).
+export async function resend(emails, now = Date.now()) {
+  if (emails.length) await q("UPDATE mail SET seq = nextval('mail_seq'), changed = $2 WHERE account = ANY($1)", [emails, now]);
+}

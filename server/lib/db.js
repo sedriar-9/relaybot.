@@ -69,6 +69,28 @@ CREATE TABLE IF NOT EXISTS mail (
 CREATE INDEX IF NOT EXISTS mail_seq_idx ON mail (seq);
 CREATE INDEX IF NOT EXISTS mail_account_idx ON mail (account);
 CREATE INDEX IF NOT EXISTS mail_ts_idx ON mail (ts);
+CREATE TABLE IF NOT EXISTS teams (
+  id      serial PRIMARY KEY,
+  name    text NOT NULL UNIQUE,
+  created bigint NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id            serial PRIMARY KEY,
+  email         text NOT NULL UNIQUE,
+  name          text NOT NULL DEFAULT '',
+  role          text NOT NULL DEFAULT 'counselor',
+  team_id       integer REFERENCES teams(id) ON DELETE SET NULL,
+  password_hash text NOT NULL,
+  active        boolean NOT NULL DEFAULT true,
+  token_version integer NOT NULL DEFAULT 1,
+  last_login    bigint,
+  created       bigint NOT NULL,
+  updated       bigint NOT NULL
+);
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS owner_id integer REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS team_id integer REFERENCES teams(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS accounts_owner_idx ON accounts (owner_id);
+CREATE INDEX IF NOT EXISTS accounts_team_idx ON accounts (team_id);
 CREATE TABLE IF NOT EXISTS kv (
   key   text PRIMARY KEY,
   value jsonb NOT NULL

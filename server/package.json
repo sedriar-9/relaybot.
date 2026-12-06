@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node dev.js",
-    "test": "node test/api.test.js"
+    "test": "node test/api.test.js && node test/people.test.js"
   },
   "dependencies": {
     "pg": "^8.13.1"

@@ -3,12 +3,12 @@
 // keywords in batches (the dashboard calls it until done).
 import { handle, allow, body, int, str, HttpError } from "../lib/http.js";
 import { q, getKv, setKv, getSettings } from "../lib/db.js";
-import { requireAuth } from "../lib/auth.js";
+import { requireUser, requireRole } from "../lib/auth.js";
 import { classifyMail, rulesFrom, normaliseCountry } from "../lib/mail.js";
 
 export default handle(async req => {
   allow(req, "GET", "POST");
-  requireAuth(req);
+  const me = await requireUser(req);
 
   if (req.method === "GET") {
     const settings = await getSettings();
@@ -16,13 +16,15 @@ export default handle(async req => {
     const proto = String(req.headers["x-forwarded-proto"] || (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? "http" : "https")).split(",")[0];
     return {
       settings,
-      ingestToken: await getKv("ingestToken"),
+      // The connector secret is only shown to admins (they set up the connector sheet).
+      ingestToken: me.role === "admin" ? await getKv("ingestToken") : undefined,
       serverUrl: `${proto}://${host}`,
-      lastIngest: (await getKv("lastIngest")) || null,
+      lastIngest: me.role === "admin" ? (await getKv("lastIngest")) || null : undefined,
       ...(req.query.check ? { templateStatus: await templateStatus(settings.templateUrl) } : {}),
     };
   }
 
+  requireRole(me, "admin");
   const b = body(req);
   if (b.reclassify) return reclassify(String(b.after || ""));
 
