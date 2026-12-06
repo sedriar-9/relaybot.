@@ -91,6 +91,16 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS owner_id integer REFERENCES users(
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS team_id integer REFERENCES teams(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS accounts_owner_idx ON accounts (owner_id);
 CREATE INDEX IF NOT EXISTS accounts_team_idx ON accounts (team_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS connect_code text UNIQUE;
+CREATE TABLE IF NOT EXISTS account_shares (
+  account text NOT NULL REFERENCES accounts(email) ON DELETE CASCADE,
+  user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created bigint NOT NULL,
+  PRIMARY KEY (account, user_id)
+);
+CREATE INDEX IF NOT EXISTS account_shares_user_idx ON account_shares (user_id);
+ALTER TABLE mail ADD COLUMN IF NOT EXISTS handled_by text NOT NULL DEFAULT '';
+ALTER TABLE mail ADD COLUMN IF NOT EXISTS handled_at bigint;
 CREATE TABLE IF NOT EXISTS kv (
   key   text PRIMARY KEY,
   value jsonb NOT NULL
@@ -109,6 +119,19 @@ async function migrate() {
     "INSERT INTO kv (key, value) VALUES ('settings', $1) ON CONFLICT (key) DO NOTHING",
     [JSON.stringify(DEFAULT_SETTINGS)]
   );
+  // Everyone gets a personal connect code (people added before codes existed too).
+  const { rows } = await p.query("SELECT id FROM users WHERE connect_code IS NULL");
+  for (const r of rows) await p.query("UPDATE users SET connect_code = $2 WHERE id = $1 AND connect_code IS NULL", [r.id, newConnectCode()]);
+}
+
+// Short code a person types into the connector so new students are added to them,
+// e.g. "K7MQ-2XWD". Unambiguous letters and digits only.
+export function newConnectCode() {
+  const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const b = crypto.randomBytes(8);
+  let s = "";
+  for (let i = 0; i < 8; i++) s += abc[b[i] % abc.length] + (i === 3 ? "-" : "");
+  return s;
 }
 
 export async function q(text, params = []) {

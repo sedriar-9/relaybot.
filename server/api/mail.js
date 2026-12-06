@@ -25,6 +25,10 @@ export default handle(async req => {
     if (typeof b[k] === "boolean") { params.push(b[k]); sets.push(`${k} = $${params.length}`); }
   }
   if (!sets.length) throw new HttpError(400, "Nothing to change.");
+  if (typeof b.handled === "boolean") {
+    params.push(b.handled ? (me.name || me.email || "Owner") : "");
+    sets.push(`handled_by = $${params.length}`, `handled_at = ${b.handled ? "$2" : "NULL"}`);
+  }
   const scope = scopeSql(me, params);
   const rows = await q(
     `UPDATE mail m SET ${sets.join(", ")}, seq = nextval('mail_seq'), changed = $2

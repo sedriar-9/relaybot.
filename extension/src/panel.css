@@ -119,6 +119,10 @@ body.full .reader > * { max-width: 760px; width: 100%; margin-inline: auto; }
   color: var(--ink-3); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 
+.r-why .by { color: var(--sage); font-weight: 500; }
+.rb-handled { display: flex; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--sage); }
+.rb-handled .lbl { color: var(--ink-3); flex: none; }
+
 /* empty */
 .list:has(.empty) { display: grid; place-items: center; border-top: 1px solid var(--line); }
 .empty { padding: 32px 32px 64px; text-align: center; }
@@ -137,7 +141,7 @@ body.full .reader > * { max-width: 760px; width: 100%; margin-inline: auto; }
 
 /* reader */
 .reader {
-  position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg);
+  position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--bg);
   opacity: 0; transform: translateX(14px); transition: opacity 0.2s var(--ease), transform 0.22s var(--ease);
 }
 .reader[hidden] { display: none; }

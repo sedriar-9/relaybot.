@@ -191,10 +191,11 @@ function row(m) {
 
   r.append(who, side, h("div", "r-subject", m.subject || "(no subject)"), h("div", "r-snippet", m.snippet || m.from_name || ""));
   const label = priorityLabel(m);
-  if (label || m.reasons?.length) {
+  if (label || m.reasons?.length || (m.handled && m.handled_by)) {
     const why = h("div", "r-why");
     if (label) why.append(h("span", `pri ${label.cls}`, label.text));
     if (m.reasons?.length) why.append(h("span", null, m.reasons.slice(0, 3).join(" · ")));
+    if (m.handled && m.handled_by) why.append(h("span", "by", `· Handled by ${firstName(m.handled_by)}`));
     r.append(why);
   }
   r.addEventListener("click", () => openReader(m.id));
@@ -276,7 +277,12 @@ async function openReader(id) {
     why.append(h("span", "lbl", "Flagged"), h("span", null, [label?.text, ...m.reasons].filter(Boolean).join(" · ")));
     parts.push(why);
   }
-  const content = h("div", "rb-content", m.body || m.snippet || "");
+  if (m.handled && m.handled_by) {
+    const done = h("div", "rb-handled");
+    done.append(h("span", "lbl", "Handled"), h("span", null, `by ${m.handled_by}${m.handled_at ? ` · ${relTime(m.handled_at)}` : ""}`));
+    parts.push(done);
+  }
+  const content = h("div", "rb-content", readable(m.body || m.snippet || ""));
   parts.push(content);
   const body = $("#readerBody");
   body.replaceChildren(...parts);
@@ -290,7 +296,7 @@ async function openReader(id) {
     try { res = await chrome.runtime.sendMessage({ type: "getBody", id }); } catch (_) {}
     loading.remove();
     if (state.openId !== id) return;
-    if (res?.ok) content.textContent = res.body || m.snippet || "";
+    if (res?.ok) content.textContent = readable(res.body || m.snippet || "");
     else body.append(h("div", "rb-note", "Couldn’t load the full email from the server. Showing the preview."));
   }
 }
@@ -355,6 +361,30 @@ async function toggleRead(id) {
   if (m.read) closeReader();
   renderList();
 }
+
+// Plain-text emails often arrive hard-wrapped at ~70 characters and with *bold*
+// markers. Re-flow broken lines into paragraphs so they read naturally.
+function readable(text) {
+  const lines = String(text || "").replace(/\r/g, "")
+    .replace(/(^|\s)\*(?=[^\s*])/g, "$1")          // opening *bold
+    .replace(/([^\s*])\*(?=\s|$|[.,;:!?])/g, "$1")  // closing bold*
+    .replace(/[ \t]{2,}/g, " ")
+    .split("\n").map(l => l.replace(/^\s*[*•]\s+/, "• ").trimEnd());
+  const out = [];
+  for (const line of lines) {
+    const prev = out[out.length - 1];
+    const listy = /^\s*(•|-|\d{1,2}[.)])\s/.test(line);
+    // Join onto the previous line when that line was cut short mid-sentence.
+    const cut = prev && !/[.!?:]$/.test(prev.trim()) && (prev.length >= 45 || /^\s*[a-z]/.test(line));
+    if (prev && prev.trim() && line.trim() && !listy && cut) {
+      out[out.length - 1] = `${prev} ${line.trim()}`;
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+const firstName = s => String(s || "").trim().split(/\s+/)[0];
 
 // ---------- time ------------------------------------------------------------
 function dayLabel(ts) {

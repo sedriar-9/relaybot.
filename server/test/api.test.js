@@ -21,7 +21,7 @@ process.env.ADMIN_PASSWORD = "correct horse battery staple";
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query("DROP TABLE IF EXISTS mail, accounts, users, teams, kv; DROP SEQUENCE IF EXISTS mail_seq;");
+await admin.query("DROP TABLE IF EXISTS account_shares, mail, accounts, users, teams, kv; DROP SEQUENCE IF EXISTS mail_seq;");
 await admin.end();
 
 // The server runs in its own process: the connector's HTTP calls are synchronous

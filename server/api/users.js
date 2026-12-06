@@ -8,7 +8,7 @@
 //   team-create   { name }   team-rename { id, name }   team-remove { id }        (admin)
 //   my-password   { current, next }               anyone, for their own login
 import { handle, allow, body, str, isEmail, HttpError } from "../lib/http.js";
-import { q } from "../lib/db.js";
+import { q, newConnectCode } from "../lib/db.js";
 import { requireUser, requireRole, ROLES, hashPassword, verifyPassword, randomPassword, passwordProblem } from "../lib/auth.js";
 import { resend } from "../lib/mail.js";
 
@@ -65,8 +65,8 @@ export default handle(async req => {
     const password = randomPassword();
     try {
       await q(
-        `INSERT INTO users (email, name, role, team_id, password_hash, created, updated) VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-        [email, str(b.name, 80).trim(), role, teamId, await hashPassword(password), now]
+        `INSERT INTO users (email, name, role, team_id, password_hash, connect_code, created, updated) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+        [email, str(b.name, 80).trim(), role, teamId, await hashPassword(password), newConnectCode(), now]
       );
     } catch (err) {
       if (err.code === "23505") throw new HttpError(400, "Someone with that email already has a login.");

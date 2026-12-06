@@ -14,7 +14,7 @@ const OWNER_PW = "owner-password-123";
 
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query("DROP TABLE IF EXISTS mail, accounts, users, teams, kv; DROP SEQUENCE IF EXISTS mail_seq;");
+await admin.query("DROP TABLE IF EXISTS account_shares, mail, accounts, users, teams, kv; DROP SEQUENCE IF EXISTS mail_seq;");
 
 const PORT = 4000 + Math.floor(Math.random() * 90);
 const server = spawn(process.execPath, [path.join(root, "dev.js")], { env: { ...process.env, DATABASE_URL: DB, ADMIN_PASSWORD: OWNER_PW, PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"] });
@@ -151,6 +151,62 @@ assert.equal(r.status, 200);
 assert.deepEqual((await sees(T.b)).mail, ["s1@gmail.com"]);
 ok("head turns a student off for the team");
 
+// ---- connect codes: whoever connects a student gets them ----
+const codeA = (await api("/api/settings", { token: T.a })).json.connectCode;
+const codeC = (await api("/api/settings", { token: T.c })).json.connectCode;
+assert.match(codeA, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/); assert.notEqual(codeA, codeC);
+assert.equal((await api("/api/settings", { token: OWN })).json.connectCode, "");
+r = await post("/api/ingest", null, { token: ingest, account: "new1@gmail.com", ref: codeA.toLowerCase().replace("-", " "), items: [{ id: "x1", date: now, from: "Uni <a@b.it>", subject: "Offer letter", body: "offer letter" }] });
+assert.equal(r.json.connectedBy, "Counselor A"); assert.equal(r.json.badCode, false);
+let all = Object.fromEntries((await api("/api/accounts", { token: OWN })).json.accounts.map(a => [a.email, a]));
+assert.equal(all["new1@gmail.com"].owner_id, people.a.id); assert.equal(all["new1@gmail.com"].team_name, "Italy");
+ok("a counselor connects a new student with their code (any spacing/case): it’s added to them and their team");
+
+r = await post("/api/ingest", null, { token: ingest, account: "s3@gmail.com", ref: codeA, items: [] });
+assert.equal(r.json.connectedBy, "Counselor A");
+all = Object.fromEntries((await api("/api/accounts", { token: OWN })).json.accounts.map(a => [a.email, a]));
+assert.equal(all["s3@gmail.com"].owner_id, people.b.id, "B keeps the student");
+assert.deepEqual(all["s3@gmail.com"].shared_with.map(x => x.name), ["Counselor A"]);
+assert.ok((await api("/api/accounts", { token: T.a })).json.accounts.some(a => a.email === "s3@gmail.com"));
+ok("connecting a student who already belongs to B gives A shared access (B keeps them)");
+
+r = await post("/api/ingest", null, { token: ingest, account: "new2@gmail.com", ref: "ZZZZ-ZZZZ", items: [] });
+assert.equal(r.json.badCode, true); assert.equal(r.json.connectedBy, null);
+ok("an unknown connect code is reported back to the connector, student stays unassigned");
+
+// ---- sharing between colleagues ----
+assert.equal((await post("/api/accounts", T.c, { action: "share", email: "s1@gmail.com", userId: people.c.id })).status, 404);
+r = await post("/api/accounts", T.b, { action: "share", email: "s1@gmail.com", userId: people.c.id });
+assert.equal(r.status, 200, JSON.stringify(r.json));
+let cView = await sees(T.c);
+assert.ok(cView.students.includes("s1@gmail.com")); assert.ok(cView.mail.includes("s1@gmail.com"), "C receives s1’s existing mail");
+assert.equal((await post("/api/accounts", T.c, { action: "update", email: "s1@gmail.com", name: "hijack" })).status, 404);
+assert.equal((await post("/api/mail", T.c, { id: "s1@gmail.com:m0", read: true })).status, 200);
+ok("B shares their student with C (another team): C sees the student and their mail, can read + tick, can’t rename");
+await post("/api/accounts", T.b, { action: "unshare", email: "s1@gmail.com", userId: people.c.id });
+assert.ok(!(await sees(T.c)).students.includes("s1@gmail.com"));
+ok("B stops sharing: C loses access");
+
+// ---- counselors add and rename their own students ----
+r = await post("/api/accounts", T.b, { action: "import", students: [{ email: "b1@gmail.com", name: "Bee One", country: "Italy", counselor: "c@agency.com" }, { email: "s2@gmail.com", name: "Steal" }, { email: "new2@gmail.com", name: "Claimed" }] });
+const bi = Object.fromEntries(r.json.accounts.map(a => [a.email, a]));
+assert.equal(bi["b1@gmail.com"].owner_id, people.b.id, "the counselor column is ignored for counselors");
+assert.equal(bi["new2@gmail.com"].owner_id, people.b.id, "an unassigned student can be claimed");
+assert.deepEqual(r.json.alreadyTaken, ["s2@gmail.com"]);
+assert.equal((await post("/api/accounts", T.b, { action: "update", email: "b1@gmail.com", name: "Bee 1" })).status, 200);
+assert.equal((await post("/api/accounts", T.b, { action: "update", email: "b1@gmail.com", enabled: false })).status, 403);
+ok("counselors add students (assigned to themselves), claim unassigned ones, rename their own; can’t take others’ or switch students off");
+
+// ---- who handled it ----
+await post("/api/mail", T.b, { id: "s1@gmail.com:m0", handled: false });
+await post("/api/mail", T.b, { id: "s1@gmail.com:m0", handled: true });
+let hv = (await sees(T.head)).raw.items.find(i => i.id === "s1@gmail.com:m0");
+assert.equal(hv.handled_by, "Counselor B"); assert.ok(hv.handled_at > now);
+await post("/api/mail", T.head, { id: "s1@gmail.com:m0", handled: false });
+hv = (await sees(T.head)).raw.items.find(i => i.id === "s1@gmail.com:m0");
+assert.equal(hv.handled_by, ""); assert.equal(hv.handled_at, null);
+ok("the inbox shows who marked a mail handled and when; un-ticking clears it");
+
 // ---- import with a counselor column ----
 r = await post("/api/accounts", OWN, { action: "import", students: [
   { email: "s6@gmail.com", name: "Six", country: "Italy", counselor: "a@agency.com" },
@@ -171,7 +227,7 @@ ok("import with counselor (email or name) assigns + sets team; unknown counselor
 // ---- counselor moves team: their students follow ----
 await post("/api/users", OWN, { action: "update", id: people.a.id, teamId: team.UK });
 r = await api("/api/accounts", { token: T.head });
-assert.ok(!r.json.accounts.some(a => a.email === "s2@gmail.com" || a.email === "s6@gmail.com"));
+assert.ok(!r.json.accounts.some(a => a.email === "s2@gmail.com" || a.email === "s6@gmail.com" || a.email === "new1@gmail.com"));
 r = await api("/api/accounts", { token: OWN });
 assert.equal(r.json.accounts.find(a => a.email === "s2@gmail.com").team_name, "UK");
 ok("moving counselor A to UK takes their students with them (Italy head no longer sees them)");

@@ -22,6 +22,7 @@ export default handle(async req => {
   const rows = await q(
     `SELECT m.id, m.account, m.msg_id, m.thread_id, m.ts, m.from_name, m.from_email, m.subject, m.snippet,
             m.spam, m.priority, m.reasons, m.country, m.finance, m.flagged, m.read, m.handled, m.seq,
+            m.handled_by, m.handled_at,
             (m.body <> '') AS has_body
        FROM mail m JOIN accounts a ON a.email = m.account
       WHERE a.enabled AND m.seq > $1 AND m.ts >= $2 AND m.changed < $3 AND ${scope}
@@ -39,7 +40,7 @@ export default handle(async req => {
   );
 
   return {
-    items: rows.map(r => ({ ...r, ts: Number(r.ts), seq: Number(r.seq) })),
+    items: rows.map(r => ({ ...r, ts: Number(r.ts), seq: Number(r.seq), handled_at: r.handled_at ? Number(r.handled_at) : null })),
     cursor: rows.length ? Number(rows[rows.length - 1].seq) : cursor,
     more: rows.length === limit,
     accounts: accounts.map(a => ({ ...a, last_sync: a.last_sync ? Number(a.last_sync) : null })),

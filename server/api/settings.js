@@ -20,6 +20,8 @@ export default handle(async req => {
       ingestToken: me.role === "admin" ? await getKv("ingestToken") : undefined,
       serverUrl: `${proto}://${host}`,
       lastIngest: me.role === "admin" ? (await getKv("lastIngest")) || null : undefined,
+      connectCode: me.id > 0 ? (await q("SELECT connect_code FROM users WHERE id = $1", [me.id]))[0]?.connect_code || "" : "",
+      colleagues: await q("SELECT id, COALESCE(NULLIF(name, ''), email) AS name, team_id FROM users WHERE active AND id <> $1 ORDER BY lower(COALESCE(NULLIF(name, ''), email))", [me.id]),
       ...(req.query.check ? { templateStatus: await templateStatus(settings.templateUrl) } : {}),
     };
   }

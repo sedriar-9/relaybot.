@@ -20,10 +20,13 @@ const PAGE = 150;
 const state = {
   me: null, accounts: [], users: [], teams: [],
   filter: "all", owner: "", search: "", editing: null, editingPerson: null, shown: PAGE, selected: new Set(),
-  settings: null, ingestToken: "", serverUrl: "", templateStatus: null,
+  settings: null, ingestToken: "", serverUrl: "", templateStatus: null, connectCode: "", colleagues: [],
 };
 const isAdmin = () => state.me?.role === "admin";
 const canManage = () => ["admin", "head"].includes(state.me?.role);
+// Per student: may I turn them on/off, assign or remove them?  May I rename and share them?
+const manages = a => isAdmin() || (state.me?.role === "head" && !!state.me.team && a.team_id === state.me.team.id);
+const edits = a => manages(a) || (state.me?.id > 0 && a.owner_id === state.me.id);
 
 // ---------- api ----------
 async function api(path, { method = "GET", body } = {}) {
@@ -77,6 +80,9 @@ function applyRole() {
   $("#whoRole").textContent = state.me.owner ? "Full access" : `${ROLE[role]}${state.me.team ? ` · ${state.me.team.name}` : ""}`;
   $("#ownerPwNote").hidden = !state.me.owner;
   $("#pwForm").hidden = !!state.me.owner;
+  $("#addDesc").innerHTML = role === "counselor"
+    ? "One per line as <code>email, name, country</code>. Paste straight from a spreadsheet. The students are added to you. Students who already belong to someone else are skipped; ask them to share."
+    : "One per line as <code>email, name, country, counselor</code>. The counselor is their login email or name, and is optional. Paste straight from a spreadsheet. Students show as “Waiting to connect” until their connector sends mail.";
 }
 
 function wire() {
@@ -136,6 +142,7 @@ function wire() {
   $("#templateUrl").addEventListener("keydown", e => { if (e.key === "Enter") saveTemplate(); });
   $("#copyCopyUrl").addEventListener("click", e => $("#copyUrl").value && copy(e.currentTarget, $("#copyUrl").value));
   $("#copyServer").addEventListener("click", e => copy(e.currentTarget, state.serverUrl));
+  $("#copyCode").addEventListener("click", e => state.connectCode && copy(e.currentTarget, state.connectCode));
   $("#refreshIngest").addEventListener("click", async () => {
     try { const d = await api("/api/settings"); renderIngest(d.lastIngest); await loadAccounts(); } catch (err) { toast(err.message); }
   });
@@ -335,8 +342,8 @@ function row(a) {
     r.append(pick);
   }
   const sw = h("input", "switch");
-  sw.type = "checkbox"; sw.checked = a.enabled; sw.disabled = !canManage();
-  sw.title = !canManage() ? (a.enabled ? "On" : "Turned off by your team head") : a.enabled ? "On: their mail shows in relaybot. Click to turn off." : "Off: their mail is hidden. Click to turn on.";
+  sw.type = "checkbox"; sw.checked = a.enabled; sw.disabled = !manages(a);
+  sw.title = !manages(a) ? (a.enabled ? "On" : "Turned off by a team head or admin") : a.enabled ? "On: their mail shows in relaybot. Click to turn off." : "Off: their mail is hidden. Click to turn on.";
   sw.setAttribute("aria-label", `${displayName(a) || a.email}: ${a.enabled ? "on" : "off"}`);
   sw.addEventListener("change", () => update(a.email, { enabled: sw.checked }, sw.checked ? "Turned on" : "Turned off"));
 
@@ -347,10 +354,16 @@ function row(a) {
   main.append(name);
   const sub = h("div", "st-sub");
   sub.append(a.email);
-  if (state.me.role !== "counselor") {
+  const mine = state.me.id > 0 && a.owner_id === state.me.id;
+  if (state.me.role !== "counselor" || !mine) {
     sub.append(" · ");
-    sub.append(a.owner_name ? h("span", "owner", a.owner_name) : h("span", "owner none", a.team_name ? `Unassigned (${a.team_name})` : "Unassigned"));
+    sub.append(a.owner_name ? h("span", "owner", mine ? "You" : a.owner_name) : h("span", "owner none", a.team_name ? `Unassigned (${a.team_name})` : "Unassigned"));
     if (a.owner_name && a.team_name && isAdmin()) sub.append(h("span", "team", ` · ${a.team_name}`));
+  }
+  const shares = a.shared_with || [];
+  if (shares.length) {
+    const meShared = shares.some(s => s.id === state.me.id);
+    sub.append(" · ", h("span", "shared", meShared && !mine ? "Shared with you" : `Shared with ${shares.map(s => s.name).join(", ")}`));
   }
   main.append(sub);
 
@@ -359,7 +372,7 @@ function row(a) {
   right.append(h("span", "st-status " + s,
     s === "waiting" ? "Waiting to connect"
       : `${s === "stale" ? "No sync for" : "Synced"} ${ago(a.last_sync)}${s === "stale" ? "" : " ago"} · ${a.mail_count ? `${a.mail_count} mail${a.mail_count === 1 ? "" : "s"}` : `no mail in the last ${state.settings?.keepDays || 10} days`}`));
-  if (canManage()) {
+  if (edits(a)) {
     const edit = h("button", "btn", state.editing === a.email ? "Close" : "Edit");
     edit.onclick = () => { state.editing = state.editing === a.email ? null : a.email; renderList(); };
     right.append(edit);
@@ -376,15 +389,18 @@ function editor(a) {
   const sel = h("select", "input");
   for (const [k, label] of COUNTRIES) { const o = h("option", null, label); o.value = k; sel.append(o); }
   sel.value = a.country || "";
+  const managed = manages(a);
   const who = h("select", "input who-select");
-  who.append(...assignOptions());
-  who.value = a.owner_id ? `u:${a.owner_id}` : a.team_id ? `t:${a.team_id}` : "none";
+  if (managed) {
+    who.append(...assignOptions());
+    who.value = a.owner_id ? `u:${a.owner_id}` : a.team_id ? `t:${a.team_id}` : "none";
+  }
   const save = h("button", "btn solid", "Save");
   save.onclick = async () => {
     try {
       const before = a.owner_id ? `u:${a.owner_id}` : a.team_id ? `t:${a.team_id}` : "none";
       let d = await api("/api/accounts", { method: "POST", body: { action: "update", email: a.email, name: name.value, country: sel.value } });
-      if (who.value !== before) d = await api("/api/accounts", { method: "POST", body: { action: "assign", emails: [a.email], ...parseTarget(who.value) } });
+      if (managed && who.value !== before) d = await api("/api/accounts", { method: "POST", body: { action: "assign", emails: [a.email], ...parseTarget(who.value) } });
       state.accounts = d.accounts; state.editing = null; renderList(); toast("Saved");
     } catch (err) { toast(err.message); }
   };
@@ -397,10 +413,49 @@ function editor(a) {
     catch (err) { toast(err.message); }
   };
   const lbl = (text, el) => { const l = h("label", "mini"); l.append(h("span", null, text), el); return l; };
-  box.append(lbl("Name", name), lbl("Country", sel), lbl("Counselor", who), save, h("span", "spacer"), remove);
+  box.append(lbl("Name", name), lbl("Country", sel));
+  if (managed) box.append(lbl("Counselor", who));
+  box.append(save, h("span", "spacer"));
+  if (managed) box.append(remove);
   if (a.auto_name && !a.name) box.append(h("div", "from", `“${a.auto_name}” was picked up from their mail. Type a name to replace it.`));
+  box.append(shareEditor(a));
   setTimeout(() => name.focus(), 0);
   return box;
+}
+
+// Share a student with colleagues: they can read the student's mail and tick it.
+function shareEditor(a) {
+  const wrap = h("div", "share-edit");
+  wrap.append(h("span", "lbl", "Shared with"));
+  const shares = a.shared_with || [];
+  if (!shares.length) wrap.append(h("span", "lbl", "nobody yet ·"));
+  for (const s of shares) {
+    const chip = h("span", "chip-x", s.name);
+    const x = h("button", null, "×");
+    x.title = `Stop sharing with ${s.name}`;
+    x.setAttribute("aria-label", x.title);
+    x.onclick = () => shareAction(a, "unshare", s.id, `Stopped sharing with ${s.name}`);
+    chip.append(x);
+    wrap.append(chip);
+  }
+  const pick = h("select", "input");
+  const first = h("option", null, "Share with…"); first.value = ""; first.disabled = true; pick.append(first);
+  const taken = new Set([a.owner_id, ...shares.map(s => s.id)]);
+  for (const c of state.colleagues.filter(c => !taken.has(c.id))) {
+    const o = h("option", null, c.name); o.value = c.id; pick.append(o);
+  }
+  pick.value = "";
+  const go = h("button", "btn", "Share");
+  go.onclick = () => pick.value ? shareAction(a, "share", Number(pick.value), `Shared with ${pick.selectedOptions[0].textContent}`) : toast("Choose who to share with.");
+  wrap.append(pick, go);
+  return wrap;
+}
+
+async function shareAction(a, action, userId, msg) {
+  try {
+    const d = await api("/api/accounts", { method: "POST", body: { action, email: a.email, userId } });
+    state.accounts = d.accounts; renderList(); toast(msg);
+  } catch (err) { toast(err.message); }
 }
 
 async function update(email, patch, msg) {
@@ -434,7 +489,8 @@ async function importStudents() {
     renderList();
     $("#addText").value = "";
     $("#addBox").hidden = true;
-    const extra = [bad && `skipped ${bad} line${bad === 1 ? "" : "s"}`, d.unknownCounselors?.length && `couldn’t find counselor ${d.unknownCounselors.join(", ")}`].filter(Boolean);
+    const extra = [bad && `skipped ${bad} line${bad === 1 ? "" : "s"}`, d.unknownCounselors?.length && `couldn’t find counselor ${d.unknownCounselors.join(", ")}`,
+      d.alreadyTaken?.length && `${d.alreadyTaken.length} already belong to someone else (ask them to share)`].filter(Boolean);
     toast(`Saved ${d.saved} student${d.saved === 1 ? "" : "s"}${extra.length ? ` · ${extra.join(" · ")}` : ""}`);
   } catch (err) { hint("addHint", err.message, true); }
 }
@@ -596,6 +652,14 @@ async function loadSettings() {
   state.templateStatus = d.templateStatus;
   state.ingestToken = d.ingestToken;
   state.serverUrl = d.serverUrl;
+  state.connectCode = d.connectCode || "";
+  state.colleagues = d.colleagues || [];
+  $("#connectCode").textContent = state.connectCode || "No code for the owner login";
+  $("#codeBox").classList.toggle("none", !state.connectCode);
+  $("#copyCode").hidden = !state.connectCode;
+  $("#codeNote").textContent = state.connectCode
+    ? "Type it when the connector asks. Students you connect are added to you. If a student already belongs to someone, you get shared access."
+    : "Students connected without a code stay unassigned until someone assigns them. Add yourself under People to get your own login and code.";
   renderIngest(d.lastIngest);
   $("#serverUrl").textContent = d.serverUrl;
   $("#templateUrl").value = d.settings.templateUrl || "";

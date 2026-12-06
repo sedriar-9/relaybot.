@@ -79,10 +79,12 @@ loses anything**: sign in again and your students, mail and ticks come back.
   and secret are already filled in), paste it into a Google Sheet's
   **Extensions › Apps Script**, share the sheet as *Anyone with the link · Viewer*,
   and paste its link into the dashboard.
-- **Per student, about a minute:** in the student's Chrome profile open the copy link,
-  click **Make a copy**, then **relaybot. › Connect this Gmail**, and allow access
-  (*Advanced › Go to relaybot. connector* on Google's "unverified app" screen; it's
-  your own script).
+- **Per student, about a minute (anyone on the team):** in the student's Chrome
+  profile open the copy link, click **Make a copy**, then
+  **relaybot. › Connect this Gmail**, allow access (*Advanced › Go to relaybot.
+  connector* on Google's "unverified app" screen; it's your own script), and type
+  **your connect code** from the Connect page. The student is added to you. If they
+  already belong to someone else, you get shared access instead.
 
 Students appear on the dashboard's **Students** page as they connect. Their names are
 picked up from their mail automatically; you can also edit them or paste a list as
@@ -100,12 +102,15 @@ picked up from their mail automatically; you can also edit them or paste a list 
 | --- | --- | --- |
 | **Admin** (CEO, COO) | every student | everything: people, teams, settings, connector |
 | **Team head** | every student in their team | turn students on/off, assign them within the team, add students to the team |
-| **Counselor** | only students assigned to them | read mail and tick it handled |
+| **Counselor** | students assigned to them, or shared with them | read mail, tick it handled, add students (they become theirs), rename and share their own students |
 
 - Each person's inbox and notifications only include the students they can see.
   Heads and admins also get a **Mine / My team / Everyone** switch, and can choose
   to be notified only about their own students.
-- Ticks are shared: when a counselor marks a mail handled, their head sees it too.
+- Ticks are shared, and the inbox shows **who** handled a mail and when.
+- **Sharing:** a counselor can share their own student with any colleague (heads and
+  admins can share any student they manage). The colleague can read and tick that
+  student's mail; stop sharing any time.
 - Moving a student to another counselor hands over their mail history as well.
 - Deactivating someone, or resetting their password, signs them out everywhere at
   once. Their students stay where they are, unassigned.

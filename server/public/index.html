@@ -48,13 +48,13 @@
           <h1>Students</h1>
           <p class="lede" id="summary">Loading…</p>
         </div>
-        <button class="btn solid" id="addBtn" data-roles="admin head">Add students</button>
+        <button class="btn solid" id="addBtn">Add students</button>
       </div>
 
       <div class="group add" id="addBox" hidden>
         <div class="add-in">
           <div class="item-title">Add or update students</div>
-          <div class="item-desc">One per line as <code>email, name, country, counselor</code>. The counselor is their login email or name, and is optional. Paste straight from a spreadsheet. Students show as “Waiting to connect” until their connector sends mail.</div>
+          <div class="item-desc" id="addDesc">One per line as <code>email, name, country, counselor</code>. The counselor is their login email or name, and is optional. Paste straight from a spreadsheet. Students show as “Waiting to connect” until their connector sends mail.</div>
           <textarea class="input mono" id="addText" rows="6" spellcheck="false" placeholder="rahul.sharma@gmail.com, Rahul Sharma, Italy, nadia@arges.com
 aditi.rao@gmail.com, Aditi Rao, UK, Tanvir"></textarea>
         </div>
@@ -185,12 +185,21 @@ aditi.rao@gmail.com, Aditi Rao, UK, Tanvir"></textarea>
           <div class="num">2</div>
           <div class="step-main">
             <div class="item-title">Connect each student <span class="once">about a minute each · in the student’s Chrome profile</span></div>
+            <div class="code-box" id="codeBox">
+              <div>
+                <div class="code-label">Your connect code</div>
+                <div class="code" id="connectCode"></div>
+              </div>
+              <button class="btn" id="copyCode">Copy</button>
+              <p class="code-note" id="codeNote">Type it when the connector asks. Students you connect are added to you, and anyone who already looks after a student gets shared access.</p>
+            </div>
             <ol class="howto">
               <li>Click <b>Copy link</b>. Switch to the student’s Chrome profile, paste it into the address bar and press Enter.</li>
               <li>Google asks “Would you like to make a copy?”. Click <b>Make a copy</b>.</li>
               <li>Wait a few seconds until <b>relaybot.</b> appears in the menu after <b>Help</b>. Click <b>relaybot.</b> › <b>Connect this Gmail</b>.</li>
               <li>Click <b>Continue</b> and pick the student’s account. On “Google hasn’t verified this app”, click <b>Advanced</b> › <b>Go to relaybot. connector (unsafe)</b> › <b>Allow</b>.</li>
-              <li>Click <b>relaybot.</b> › <b>Connect this Gmail</b> once more. When it says <b>Connected</b>, close the tab. The student appears under Students.</li>
+              <li>Click <b>relaybot.</b> › <b>Connect this Gmail</b> once more. Type <b>your connect code</b> (above) and click <b>OK</b>.</li>
+              <li>When it says <b>Connected… Added to</b> your name, close the tab. The student appears under Students.</li>
             </ol>
             <div class="field-row">
               <input class="input mono" id="copyUrl" readonly placeholder="Finish step 1 to get the link" />

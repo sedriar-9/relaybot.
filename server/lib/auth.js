@@ -137,16 +137,24 @@ export function sessionCookie(token, req) {
 export function scopeSql(me, params, alias = "a") {
   if (me.role === "admin") return "TRUE";
   params.push(me.id);
-  const own = `${alias}.owner_id = $${params.length}`;
+  const n = params.length;
+  const own = `${alias}.owner_id = $${n}`;
+  const shared = `EXISTS (SELECT 1 FROM account_shares s WHERE s.account = ${alias}.email AND s.user_id = $${n})`;
   if (me.role === "head" && me.team_id) {
     params.push(me.team_id);
-    return `(${own} OR ${alias}.team_id = $${params.length})`;
+    return `(${own} OR ${shared} OR ${alias}.team_id = $${params.length})`;
   }
-  return own;
+  return `(${own} OR ${shared})`;
 }
 
 // May this person change this student (on/off, remove, assign)?
 export function canManage(me, account) {
   if (me.role === "admin") return true;
   return me.role === "head" && !!me.team_id && account.team_id === me.team_id;
+}
+
+// May this person rename this student and share them with colleagues?
+// Managers, and the counselor the student is assigned to.
+export function canEdit(me, account) {
+  return canManage(me, account) || (me.id > 0 && account.owner_id === me.id);
 }
